@@ -149,7 +149,7 @@ cron-job.org は HTTP リクエストを送るだけなので、スクリプト�
 - `daily_update.py`: Claude の結果を保存したあとに `add_muse()` が Ollama `/api/chat` を呼び、`data.json` の `"muse"` に追記する（思考 low・約2分/回）。muse が失敗しても Claude 側の更新は止まらない。`SKIP_MUSE=1` で無効化、`MUSE_MODEL` / `MUSE_THINK`（low〜xhigh）で変更可。入力の組み立ては `build_inputs()` に共通化。
 - 前提: Ollama が起動していること・Ollama v0.40.25 以上・モデル `muse-glimmer-1.5`（19GB）が取得済みであること。
 - 精度の目安: 過去15事例で muse 5/15（33%）、Claude Sonnet 5 は 10/15（67%）。詳細は `local_agent/code_gen_bench/muse_bench_2026-12/`。
-- 2026-12-23分のみ手動で追記済み。過去分には muse タブは出ない。
+- muse の結果を手動で追記済みの日: 2026-12-22・2026-12-23（2日分）。それ以前の過去分には muse タブは出ない。
 
 ## Sonnet を claude-sonnet-5-6 に更新（2026-12-23）
 - API 直呼びのため（エイリアスが使えない）モデルIDを固定で更新: `daily_update.py`・`vlm_read.py`・`eval_historical.py` の `MODEL` を `claude-sonnet-5` → `claude-sonnet-5-6`。
