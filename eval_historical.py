@@ -21,7 +21,7 @@ load_dotenv(Path(__file__).resolve().parent / ".env")
 
 import anthropic
 
-MODEL = "claude-sonnet-5"
+MODEL = "claude-sonnet-5-6"
 DATA = Path(__file__).parent / "data" / "hibiten"
 
 # (年月日, 正解ラベル, 気象庁見出し原文) — 見出しに明示されたラベルのみ採用（曖昧なものは除外）

@@ -150,3 +150,7 @@ cron-job.org は HTTP リクエストを送るだけなので、スクリプト�
 - 前提: Ollama が起動していること・Ollama v0.40.25 以上・モデル `muse-glimmer-1.5`（19GB）が取得済みであること。
 - 精度の目安: 過去15事例で muse 5/15（33%）、Claude Sonnet 5 は 10/15（67%）。詳細は `local_agent/code_gen_bench/muse_bench_2026-12/`。
 - 2026-12-23分のみ手動で追記済み。過去分には muse タブは出ない。
+
+## Sonnet を claude-sonnet-5-6 に更新（2026-12-23）
+- API 直呼びのため（エイリアスが使えない）モデルIDを固定で更新: `daily_update.py`・`vlm_read.py`・`eval_historical.py` の `MODEL` を `claude-sonnet-5` → `claude-sonnet-5-6`。
+- **未検証**: 15事例の正答率 67%（上記）は `claude-sonnet-5` での測定値。5.6 での再評価・`output_config={"effort":"low"}` の受理は未確認で、初回の日次更新（翌朝 8:45）で確認する。失敗したら `MODEL` を `claude-sonnet-5` に戻す。コスト概算の単価（$2/$10）は Sonnet 5 のまま。

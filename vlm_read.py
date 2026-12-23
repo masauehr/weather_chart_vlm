@@ -24,7 +24,7 @@ load_dotenv(Path(__file__).resolve().parent / ".env")
 import anthropic
 
 # コスト重視のため Sonnet 5 を使用（画像読解＋構造化JSON出力には十分な精度、$2/$10 per MTok）
-MODEL = "claude-sonnet-5"
+MODEL = "claude-sonnet-5-6"
 
 SCHEMA_INSTRUCTION = """あなたは気象庁の地上天気図・衛星赤外画像を読む VLM（視覚言語モデル）役です。
 渡された画像（地上天気図2枚：アジア太平洋・日本近海／ひまわり赤外1枚）と、

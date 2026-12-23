@@ -17,7 +17,7 @@
 
 > 2026-10-01 に GitHub Actions の定期実行（schedule）から移行。GitHub の schedule は新規リポジトリで遅延・欠落が多く、9/29は欠落・9/30は約3時間遅れ・10/1は6:13分が実行されなかったため。[.github/workflows/daily-update.yml](.github/workflows/daily-update.yml) は手動実行（`workflow_dispatch`）用に残している。
 1. `fetch_chart.py` で今日の天気図（実況＋予想24h/48h先）・衛星・アメダス・予報・台風情報（位置・海域名）を取得
-2. Claude API（Sonnet 5）で気圧配置を判定（一般向け・こども向けの解説を1回の呼び出しで取得）
+2. Claude API（Sonnet 5.6。2026-12-23 に Sonnet 5 から変更）で気圧配置を判定（一般向け・こども向けの解説を1回の呼び出しで取得）
 3. `validate.py` のガードレール検証
 4. [webui/history/<日付>/](webui/history/) に画像＋data.jsonを保存、**10日より古い履歴は自動削除**
 5. push → GitHub Pagesが自動再ビルド
@@ -55,7 +55,7 @@ Mac での手動実行は `bash daily_update_local.sh`、GitHub での手動実�
 | ファイル | 役割 |
 |---|---|
 | [fetch_chart.py](fetch_chart.py) | 地上天気図（アジア/日本近海）・ひまわり赤外(B13、Natural Earth海岸線オーバーレイつき)・アメダス（主要8地点＋全国約1300地点の地域別集計）・九州〜南西諸島の拡大赤外（VLM入力専用）・赤外＋全国レーダーの重ね合わせ画像（公開ページ表示用）・府県予報概況（地方区分10にまとめて取得）を取得 |
-| [vlm_read.py](vlm_read.py) | Claude API（Sonnet 5）へ画像＋実況・予報を渡し、構造化出力を得る。`.env` の `ANTHROPIC_API_KEY` を使用 |
+| [vlm_read.py](vlm_read.py) | Claude API（Sonnet 5.6）へ画像＋実況・予報を渡し、構造化出力を得る。`.env` の `ANTHROPIC_API_KEY` を使用 |
 | [validate.py](validate.py) | ①ラベル許可リスト ②季節整合 ③確信度 ④数値引用 ⑤実況突合 ⑥予報突合（台風は公式台風情報があれば概況に無くてもOK）⑦前線通過域の突合（予想図で前線がかかる地方を解説が落としていないか・概況に天気の崩れがあるか）。`--selftest` で壊した出力の検出を確認。⑤の `claims` は気象庁の用語（降水なし／10mm未満／やや強い雨…猛烈な雨、風（平均風速）: 10m/s未満／やや強い風…猛烈な風。2026-10-19 に独自ラベルから変更、値はアメダスから機械的に決定）。⑧today の用語が観測を超えていないか。（風は平均風速で判断するルールは [CLAUDE.md](CLAUDE.md)） |
 | [fetch_hibiten.py](fetch_hibiten.py) | 気象庁「日々の天気図」（月次PDF、2002年8月〜）から指定日の天気図だけを機械的に切り出す。正解ラベル（見出し）付きの過去事例を作る |
 | [eval_historical.py](eval_historical.py) | 複数の過去事例（天気図のみ、実況・予報なし）でVLMに気圧配置を判定させ、見出しベースの正解ラベルと突き合わせて正答率を出す |

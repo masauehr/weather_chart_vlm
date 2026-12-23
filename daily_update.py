@@ -26,7 +26,7 @@ import fetch_chart
 import validate
 from vlm_read import b64
 
-MODEL = "claude-sonnet-5"
+MODEL = "claude-sonnet-5-6"
 HERE = Path(__file__).parent
 HISTORY_DIR = HERE / "webui" / "history"
 KEEP_DAYS = 10
