@@ -143,3 +143,10 @@ cron-job.org は HTTP リクエストを送るだけなので、スクリプト�
 - `ir_nansei.png` が無い／タイル取得失敗: `fetch_chart.py` の `fetch_ir_zoom`（z=5、x=27,28／y=12,13）。衛星タイルは全球 `fd` を使う。
 - 過去日の `amedas.json` は旧形式（8地点のみ）の場合がある。`validate.py` は両形式を読める。
 - 入力トークンは約11,000/回（拡大赤外・地域集計の追加で従来比 約+4,000）。2026-10-19 以降は概況10地域・拡大画像・長いプロンプトで約21,000/回（effort=low）。
+
+## muse-glimmer-1.5 タブ（2026-12-23追加）
+- 画面の読者切替（一般向け／こども向け）の隣に「muse-glimmer-1.5」タブを追加。ローカルLLM（Ollama）に Claude と**同じ画像・実況・プロンプト**を渡した判定を、パターン・確信度・解説・ガードレール表ごと切り替えて比較できる（muse の結果がある日だけタブが出る）。
+- `daily_update.py`: Claude の結果を保存したあとに `add_muse()` が Ollama `/api/chat` を呼び、`data.json` の `"muse"` に追記する（思考 low・約2分/回）。muse が失敗しても Claude 側の更新は止まらない。`SKIP_MUSE=1` で無効化、`MUSE_MODEL` / `MUSE_THINK`（low〜xhigh）で変更可。入力の組み立ては `build_inputs()` に共通化。
+- 前提: Ollama が起動していること・Ollama v0.40.25 以上・モデル `muse-glimmer-1.5`（19GB）が取得済みであること。
+- 精度の目安: 過去15事例で muse 5/15（33%）、Claude Sonnet 5 は 10/15（67%）。詳細は `local_agent/code_gen_bench/muse_bench_2026-12/`。
+- 2026-12-23分のみ手動で追記済み。過去分には muse タブは出ない。

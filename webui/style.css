@@ -147,3 +147,10 @@ main {
 }
 
 footer { text-align: center; color: var(--text-soft); font-size: 12px; padding: 16px; }
+
+/* muse-glimmer-1.5（ローカルLLM）タブ：Claude との比較用 */
+.reader-toggle button.muse-tab { border-color: #ad1457; color: #ad1457; }
+.reader-toggle button.muse-tab.active { background: #ad1457; color: #fff; }
+.reader-toggle button[hidden] { display: none; }
+.muse-note { background: #fce4ec; border-left: 4px solid #ec407a; padding: 8px 12px; margin: 0 0 12px; font-size: 0.9em; border-radius: 4px; }
+.muse-note[hidden] { display: none; }

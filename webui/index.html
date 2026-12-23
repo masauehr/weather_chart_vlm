@@ -34,7 +34,10 @@
     <div class="reader-toggle" role="group" aria-label="読者切替">
       <button id="btn-general" class="active">一般向け</button>
       <button id="btn-kids">こども向け</button>
+      <button id="btn-muse" class="muse-tab" hidden title="ローカルLLM（Ollama）で同じ入力を判定した結果">muse-glimmer-1.5</button>
     </div>
+
+    <p class="muse-note" id="muse-note" hidden></p>
 
     <h2>今日</h2>
     <p id="today-text" class="explain-text"></p>
@@ -69,6 +72,6 @@
   <p id="source-text"></p>
 </footer>
 
-<script src="script.js?v=20261111b"></script>
+<script src="script.js?v=20261223a"></script>
 </body>
 </html>

@@ -35,6 +35,7 @@ async function main() {
 
   document.getElementById("btn-general").addEventListener("click", () => setReaderMode("general"));
   document.getElementById("btn-kids").addEventListener("click", () => setReaderMode("kids"));
+  document.getElementById("btn-muse").addEventListener("click", () => setReaderMode("muse"));
 
   await loadEntry(select.selectedOptions[0].dataset.path);
 }
@@ -43,15 +44,17 @@ async function loadEntry(path) {
   const res = await fetch(path, { cache: "no-cache" });  // Pages のキャッシュ（約10分）で古い内容が出ないようにする
   DATA = await res.json();
   readerMode = "general";
+  // muse（ローカルLLM）の判定がある日だけタブを出す。無い日（過去分・サンプル）は隠す
+  document.getElementById("btn-muse").hidden = !DATA.muse;
   document.getElementById("btn-general").classList.add("active");
   document.getElementById("btn-kids").classList.remove("active");
+  document.getElementById("btn-muse").classList.remove("active");
 
   // 更新時刻（updated_jst）があれば優先。無い旧データ・サンプルは天気図の対象時刻を表示
   document.getElementById("chart-time").textContent = DATA.updated_jst
     ? `${DATA.updated_jst} 更新`
     : `${DATA.chart_time_jst} 時点`;
-  document.getElementById("pattern-badge").textContent = DATA.pattern;
-  setConfidenceBadge(DATA.confidence);
+  renderBadges();
 
   renderImageTabs();
   renderExplain();
@@ -118,11 +121,34 @@ function setReaderMode(mode) {
   readerMode = mode;
   document.getElementById("btn-general").classList.toggle("active", mode === "general");
   document.getElementById("btn-kids").classList.toggle("active", mode === "kids");
+  document.getElementById("btn-muse").classList.toggle("active", mode === "muse");
+  renderBadges();
   renderExplain();
+  renderGuardrail();
+}
+
+// パターン・確信度のバッジ。muse タブでは muse の判定を出し、Claude との違いが一目で分かるようにする
+function renderBadges() {
+  const m = readerMode === "muse" && DATA.muse ? DATA.muse : null;
+  const src = m || DATA;
+  document.getElementById("pattern-badge").textContent = src.pattern || "（判定なし）";
+  setConfidenceBadge(Number(src.confidence) || 0);
+  const note = document.getElementById("muse-note");
+  if (m) {
+    const same = m.pattern === DATA.pattern ? "Claude と同じ判定" : `Claude の判定は「${DATA.pattern}」`;
+    const sec = m.sec ? `・所要 ${Math.round(m.sec)} 秒` : "";
+    note.textContent = `ローカルLLM ${m.model}（思考 ${m.think}${sec}）が同じ画像・実況・指示で判定した結果です。${same}。`;
+    note.hidden = false;
+  } else {
+    note.hidden = true;
+  }
 }
 
 function renderExplain() {
-  const content = DATA[readerMode] && DATA[readerMode].today ? DATA[readerMode] : DATA.general;
+  // muse タブ: こども向けを持たないモデル出力でも落ちないよう、無ければ一般向けに戻す
+  const base = readerMode === "muse" && DATA.muse ? DATA.muse : DATA;
+  const key = readerMode === "kids" ? "kids" : "general";
+  const content = base[key] && base[key].today ? base[key] : base.general;
   document.getElementById("today-text").textContent = content.today;
   document.getElementById("tomorrow-text").textContent = content.tomorrow;
 
@@ -136,7 +162,7 @@ function renderExplain() {
 
   // 気圧の谷の判読結果（等圧線の凹み × 衛星の雲域 × アメダス降水）を根拠欄の末尾に追記
   const cloudLabel = { yes: "雲域と一致", partial: "雲域と一部一致", no: "雲域と不一致" };
-  (DATA.troughs || []).forEach((t) => {
+  (readerMode === "muse" ? [] : (DATA.troughs || [])).forEach((t) => {
     const li = document.createElement("li");
     li.textContent = `気圧の谷: ${t.location}（${cloudLabel[t.cloud_match] || t.cloud_match}／降水あり: ${t.rain_stations}）`;
     evList.appendChild(li);
@@ -150,13 +176,14 @@ function renderExplain() {
     cpList.appendChild(li);
   });
 
-  document.getElementById("caveats-text").textContent = DATA.caveats;
+  document.getElementById("caveats-text").textContent = base.caveats || DATA.caveats;
 }
 
 function renderGuardrail() {
   const tbody = document.querySelector("#guardrail-table tbody");
   tbody.innerHTML = "";
-  DATA.guardrail_checks.forEach((c) => {
+  const checks = readerMode === "muse" && DATA.muse ? DATA.muse.guardrail_checks : DATA.guardrail_checks;
+  checks.forEach((c) => {
     const tr = document.createElement("tr");
     tr.innerHTML = `
       <td><span class="verdict ${c.verdict}">${c.verdict}</span></td>

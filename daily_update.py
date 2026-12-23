@@ -192,7 +192,9 @@ def make_west_crop(root: Path) -> Path:
     return make_zoom_crop(root, "surface_near_west.png", (0.0, 0.08, 0.6, 0.55))
 
 
-def classify(root: Path) -> dict:
+def build_inputs(root: Path):
+    """VLM に渡す画像リスト [(ラベル, パス)] と、実況・予報・台風情報を並べた末尾テキストを返す。
+    Claude（classify）とローカルLLM（classify_muse）で同じ入力を使うために切り出した。"""
     amedas = (root / "amedas.json").read_text()
     overview = (root / "overview.json").read_text()
     meta = json.loads((root / "meta.json").read_text())
@@ -210,20 +212,23 @@ def classify(root: Path) -> dict:
     for key, label in FORECAST_LABELS:
         vt = meta["forecast"][key]["valid_jst"]
         images.append((f"予想天気図（{label}・{vt} JST 対象）", root / f"forecast_{key}.png"))
+    text = (
+        f"アメダス実況（主要8地点＋全国の地域別集計）:\n{amedas}\n\n"
+        f"府県予報概況（地方区分ごと。東北は日本海側の秋田・山形、九州南部は宮崎・鹿児島、沖縄は沖縄本島。前線がかかる範囲はここに載る地域に限らない）:\n{overview}\n\n"
+        f"台風情報（気象庁の公式発表。位置・海域名はこれを正とする。空配列なら台風は存在しない）:\n{typhoon}\n\n"
+        f"取得メタ情報:\n{json.dumps(meta, ensure_ascii=False)}\n\n"
+        "上記画像と実況・予報から、指定スキーマの JSON を出力してください。"
+    )
+    return images, text
+
+
+def classify(root: Path) -> dict:
+    images, tail_text = build_inputs(root)
     content = []
     for label, path in images:
         content.append({"type": "text", "text": f"[{label}]"})
         content.append({"type": "image", "source": {"type": "base64", "media_type": "image/png", "data": b64(path)}})
-    content.append({
-        "type": "text",
-        "text": (
-            f"アメダス実況（主要8地点＋全国の地域別集計）:\n{amedas}\n\n"
-            f"府県予報概況（地方区分ごと。東北は日本海側の秋田・山形、九州南部は宮崎・鹿児島、沖縄は沖縄本島。前線がかかる範囲はここに載る地域に限らない）:\n{overview}\n\n"
-            f"台風情報（気象庁の公式発表。位置・海域名はこれを正とする。空配列なら台風は存在しない）:\n{typhoon}\n\n"
-            f"取得メタ情報:\n{json.dumps(meta, ensure_ascii=False)}\n\n"
-            "上記画像と実況・予報から、指定スキーマの JSON を出力してください。"
-        ),
-    })
+    content.append({"type": "text", "text": tail_text})
 
     client = anthropic.Anthropic()
     response = client.messages.create(
@@ -241,6 +246,91 @@ def classify(root: Path) -> dict:
     validate.fill_claims(out, root)  # precip_now / wind_now はアメダスから機械的に決める
     print(f"input_tokens={response.usage.input_tokens} output_tokens={response.usage.output_tokens}", file=sys.stderr)
     return out
+
+
+# ローカルLLM（Ollama）による比較用の判定（2026-12-23 追加）。Claude と同じ入力・同じプロンプトを渡し、
+# 画面の「muse-glimmer-1.5」タブで見比べられるようにする。失敗しても日次更新（Claude）は止めない。
+MUSE_MODEL = os.environ.get("MUSE_MODEL", "muse-glimmer-1.5")
+MUSE_THINK = os.environ.get("MUSE_THINK", "low")  # low / medium / high / xhigh（high以上は1枚あたり数分〜20分超）
+OLLAMA_BASE = os.environ.get("OLLAMA_BASE_URL", "http://localhost:11434")
+
+
+def classify_muse(root: Path, model: str = MUSE_MODEL, think: str = MUSE_THINK) -> dict:
+    """Claude と同じ画像・実況・プロンプトを Ollama のモデルに渡して判定させる。戻り値に _sec（所要秒）を付ける。"""
+    import time
+    import urllib.request
+
+    images, tail_text = build_inputs(root)
+    # Ollama は画像を本文と交互に並べられないため、先頭に画像の並び順（ラベル）を書き、画像は同じ順で添付する
+    order = "\n".join(f"{i}枚目: {label}" for i, (label, _) in enumerate(images, 1))
+    user_text = f"添付した画像は次の順です。\n{order}\n\n{tail_text}"
+    body = {
+        "model": model, "stream": False, "think": think, "format": "json",
+        "options": {"temperature": 0, "num_ctx": 65536, "num_predict": 8000},
+        "messages": [
+            {"role": "system", "content": SYSTEM},
+            {"role": "user", "content": user_text, "images": [b64(path) for _, path in images]},
+        ],
+    }
+    req = urllib.request.Request(f"{OLLAMA_BASE}/api/chat", json.dumps(body).encode(), {"Content-Type": "application/json"})
+    t0 = time.time()
+    with urllib.request.urlopen(req, timeout=3600) as r:
+        res = json.load(r)
+    sec = round(time.time() - t0, 1)
+    text = (res.get("message", {}).get("content") or "").strip()
+    text = text.removeprefix("```json").removeprefix("```").removesuffix("```").strip()
+    out = json.loads(text)
+    # 欠けやすい項目の既定値（画面・検証が落ちないように）
+    out.setdefault("secondary_patterns", [])
+    out.setdefault("evidence", [])
+    out.setdefault("check_points", [])
+    out.setdefault("today", "")
+    out.setdefault("tomorrow", "")
+    out.setdefault("caveats", "")
+    out.setdefault("kids", {})
+    try:
+        out["confidence"] = float(out.get("confidence", 0))
+    except (TypeError, ValueError):
+        out["confidence"] = 0.0
+    validate.fill_claims(out, root)
+    out["_sec"] = sec
+    print(f"muse: {model} think={think} {sec}秒 pattern={out.get('pattern')}", file=sys.stderr)
+    return out
+
+
+def muse_entry(out: dict, checks: list, model: str = MUSE_MODEL, think: str = MUSE_THINK) -> dict:
+    """data.json の "muse" セクション（画面の muse タブ用）。"""
+    return {
+        "model": model, "think": think, "sec": out.get("_sec"),
+        "pattern": out.get("pattern", ""), "secondary_patterns": out.get("secondary_patterns", []),
+        "confidence": out["confidence"],
+        "general": {
+            "evidence": out["evidence"], "today": out["today"],
+            "tomorrow": out["tomorrow"], "check_points": out["check_points"],
+        },
+        "kids": out.get("kids", {}),
+        "caveats": out.get("caveats", ""),
+        "guardrail_checks": checks,
+    }
+
+
+def add_muse(root: Path, data_json: Path) -> bool:
+    """muse で判定して data.json に "muse" を追記する。失敗しても例外は出さず False（Claude 側の結果は守る）。"""
+    try:
+        out = classify_muse(root)
+        try:
+            checks = guardrail_checks(out, root)
+        except Exception as e:  # noqa: BLE001  検証側のキー欠けなどは「判定不能」として残す
+            checks = [{"verdict": "NG", "label": "ガードレール検証", "detail": f"検証を実行できませんでした（出力の形式不備）: {str(e)[:80]}"}]
+        data = json.loads(data_json.read_text(encoding="utf-8"))
+        data["muse"] = muse_entry(out, checks)
+        data_json.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+        ng = sum(1 for c in checks if c["verdict"] == "NG")
+        print(f"muse: 追記 pattern={out.get('pattern')} confidence={out['confidence']} NG={ng}/{len(checks)}")
+        return True
+    except Exception as e:  # noqa: BLE001
+        print(f"WARN: muse の判定に失敗（Claude の結果は保存済み）: {type(e).__name__}: {str(e)[:150]}", file=sys.stderr)
+        return False
 
 
 def guardrail_checks(out: dict, root: Path) -> list[dict]:
@@ -368,6 +458,8 @@ def main():
 
     HISTORY_DIR.mkdir(parents=True, exist_ok=True)
     build_entry(date_str, out, checks, root, HISTORY_DIR / date_str)
+    if os.environ.get("SKIP_MUSE") != "1":
+        add_muse(root, HISTORY_DIR / date_str / "data.json")
     prune_and_index()
     print(f"→ {HISTORY_DIR / date_str}")
 
