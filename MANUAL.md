@@ -154,3 +154,7 @@ cron-job.org は HTTP リクエストを送るだけなので、スクリプト�
 ## Sonnet を claude-sonnet-5-6 に更新（2026-12-23）
 - API 直呼びのため（エイリアスが使えない）モデルIDを固定で更新: `daily_update.py`・`vlm_read.py`・`eval_historical.py` の `MODEL` を `claude-sonnet-5` → `claude-sonnet-5-6`。
 - **未検証**: 15事例の正答率 67%（上記）は `claude-sonnet-5` での測定値。5.6 での再評価・`output_config={"effort":"low"}` の受理は未確認で、初回の日次更新（翌朝 8:45）で確認する。失敗したら `MODEL` を `claude-sonnet-5` に戻す。コスト概算の単価（$2/$10）は Sonnet 5 のまま。
+
+### 2026-12-24 の自動実行結果（muse タブ・Sonnet 5.6）
+- 8:45 の日次更新が成功。Claude（`claude-sonnet-5-6`）は「南岸低気圧」確信度 0.78（ガードレール NG 0/17）。`output_config={"effort":"low"}` も 5.6 で受理された。
+- muse（思考 low）は「日本海低気圧」確信度 0.70・130.5秒（NG 0/29）で、追記も自動で行われた。12/22・12/23・12/24 の3日とも Claude と判定が分かれた（正解は未確認）。
